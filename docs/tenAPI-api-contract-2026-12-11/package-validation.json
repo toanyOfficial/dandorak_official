@@ -1,0 +1,13 @@
+{
+  "sourceCommit": "6913c197bf4757800eea4bb26e6d9a931bb32637",
+  "sourceDigestMatchedPriorValidation": true,
+  "businessOperationsValidated": 127,
+  "httpApiCount": 118,
+  "internalJobs": 8,
+  "allExportedParameterRequestAndSuccessSchemasMatched": true,
+  "allOpenApiRefsResolve": true,
+  "referenceNormalizationRoundTripEqualsOriginal": true,
+  "typescriptExampleStrictCompile": "passed",
+  "productionApiOrDatabaseContacted": false,
+  "githubPushed": false
+}

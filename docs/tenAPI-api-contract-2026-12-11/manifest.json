@@ -1,0 +1,29 @@
+{
+  "title": "tenAPI integration contract snapshot",
+  "generatedDate": "2026-12-11",
+  "timezone": "Asia/Seoul",
+  "repository": "toanyOfficial/tenAPI",
+  "sourceRef": "main",
+  "sourceCommit": "6913c197bf4757800eea4bb26e6d9a931bb32637",
+  "openapiVersion": "3.1.0",
+  "contractVersion": "2.0",
+  "httpBasePath": "/api/v1",
+  "httpApiCount": 118,
+  "internalJobCount": 8,
+  "businessOperationCount": 127,
+  "openapiOperationCount": 130,
+  "openapiSha256": "3999cda7506ed666bf001109a9ade555a6f29edc5214a493bd6d657446674df4",
+  "sourceOpenapiSha256": "197b1fe412c2e34e16041e57493f87f39ac113a6dc13a5a0e9fe49beeb7e62d4",
+  "referenceNormalization": {
+    "component": "TenApiOperationResultJsonValue",
+    "originalResponseReferences": 9,
+    "recursiveAliasReferences": 2,
+    "payloadContractChanged": false,
+    "roundTripEquivalentToSource": true
+  },
+  "sourceDigest": "4e2b1ce183df99b3df69ab50ef864f94d1decc86999846a6935afe87fcda41af",
+  "validationSnapshotTestedAt": "2026-12-11T07:12:10.448Z",
+  "deployedCommitVerified": false,
+  "containsCredentials": false,
+  "typescriptExampleStrictCompile": "passed"
+}
