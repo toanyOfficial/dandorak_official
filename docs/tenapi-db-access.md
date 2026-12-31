@@ -1,12 +1,34 @@
-# tenAPI 이관을 위한 DB 접근 기능 명세
+# 공식 웹사이트의 tenAPI 메뉴 연동
+
+브라우저의 `GET /api/menu`는 [웹 서버](../server.js)가 처리한다. [메뉴 클라이언트](../lib/menu.js)는 tenAPI의 `POST /v1/menu/query`만 호출한다. 웹 서버의 DB 연결, 표본 CLI, 연결 점검 경로와 CLI는 폐기했다. 일반 `GET /api/health`는 그대로 제공한다.
+
+## 배포 설정
+
+1. 같은 호스트에서 tenAPI를 실행하고 웹 서버에 `TEN_API_URL=http://127.0.0.1:3900`을 설정한다. 클라이언트는 HTTP 루프백 주소 127.0.0.1만 허용하며 리다이렉트를 따르지 않는다.
+2. 웹 서버의 `TEN_API_TOKEN`에 tenAPI의 메뉴 전용 `MENU_TOKEN`과 같은 비밀값을 설정한다. 값에 Bearer 접두사를 넣지 않는다. 기존 웹 서버의 DB 자격 증명을 제거한다.
+3. 변경된 의존성을 설치하고 웹 서버를 재시작한다. `/menu`에서 필터와 정렬을 확인한다. 웹 상태 점검만으로는 메뉴 연동 성공을 확인할 수 없다.
+
+## 호환 규칙
+
+- [API 명세](https://github.com/toanyOfficial/tenAPI/blob/d887504/docs/dandorak_official-api.md)와 [OpenAPI 1.1](https://github.com/toanyOfficial/tenAPI/blob/d887504/docs/dandorak_official.openapi.yaml)을 따른다.
+- 시작 시 수집한 1~2147483647 범위의 고유 이미지 ID와 정규화된 네 가지 필터를 전송한다. 이미지 변경 후에는 재시작해야 한다. 디렉터리 읽기 실패 시 빈 배열을 전송한다. 브라우저가 보낸 이미지 ID는 무시한다.
+- 가격은 정수로 price와 item_price 양쪽에 넣고 카테고리 이름, 비고, 최저가는 categoryId로 복원한다. 행 순서와 중복을 유지한다. tenAPI는 음수 가격을 집계에서 제외한다.
+- 설정 누락, 내부 호출 실패, 10초 제한 초과, 잘못된 응답은 HTTP 500과 `{"ok":false,"message":"Menu query failed"}`로 처리한다. 브라우저에 내부 오류나 토큰을 보내지 않는다.
+- Node.js 24에서 `npm test`로 로컬 HTTP 대역을 사용한 호환성 테스트와 기존 회귀 테스트를 실행한다.
+
+---
+
+## 이관 전 DB 접근 기록
+
+> 아래 내용은 커밋 `4e6a1e8` 당시의 조회 규칙과 호출 경로를 비교용으로 보존한 것이다. 현재 웹 서버의 실행 방법과 설정은 위 내용을 따른다.
 
 현재 저장소에서 MySQL에 직접 접근하는 기능은 공개 메뉴 조회, 진단용 메뉴 표본 조회, 연결 점검 세 가지다. 아래 HTTP 경로와 CLI는 현재 호출처다. tenAPI의 경로, 인증, 서비스 간 요청 형식은 아직 정해지지 않았다.
 
 | 기능 | 현재 호출 경로 | 구현 | 요청당 DB 작업 |
 | --- | --- | --- | --- |
-| M01 공개 메뉴 | [public/menu.js](../public/menu.js) → [server.js](../server.js) `GET /api/menu` | [getPublicMenu](../lib/menu.js) | SELECT 2회 + 구성품이 있으면 1회 |
-| M02 진단 표본 | `npm run menu:query` → [scripts/menu-query.js](../scripts/menu-query.js) | [getMenuSample](../lib/menu.js) | SELECT 1회 |
-| H01 연결 점검 | `GET /api/db-health`, `npm run db:health` → [scripts/db-health.js](../scripts/db-health.js) | [checkDatabaseConnection](../lib/db.js) | 연결 대여 후 ping 1회 |
+| M01 공개 메뉴 | [public/menu.js](https://github.com/toanyOfficial/dandorak_official/blob/4e6a1e8/public/menu.js) → [server.js](https://github.com/toanyOfficial/dandorak_official/blob/4e6a1e8/server.js) `GET /api/menu` | [getPublicMenu](https://github.com/toanyOfficial/dandorak_official/blob/4e6a1e8/lib/menu.js) | SELECT 2회 + 구성품이 있으면 1회 |
+| M02 진단 표본 | `npm run menu:query` → [scripts/menu-query.js](https://github.com/toanyOfficial/dandorak_official/blob/4e6a1e8/scripts/menu-query.js) | [getMenuSample](https://github.com/toanyOfficial/dandorak_official/blob/4e6a1e8/lib/menu.js) | SELECT 1회 |
+| H01 연결 점검 | `GET /api/db-health`, `npm run db:health` → [scripts/db-health.js](https://github.com/toanyOfficial/dandorak_official/blob/4e6a1e8/scripts/db-health.js) | [checkDatabaseConnection](https://github.com/toanyOfficial/dandorak_official/blob/4e6a1e8/lib/db.js) | 연결 대여 후 ping 1회 |
 
 쓰기, 삭제, DDL, 명시적 트랜잭션은 없다. M01의 각 쿼리는 풀에서 개별 실행하므로 같은 시점의 스냅샷을 보장하지 않는다. 정적 파일, 일반 `/api/health`, 외부 FAQ 알림 등 DB에 직접 접근하지 않는 처리는 제외했다.
 
@@ -19,7 +41,7 @@
 | `dandorak_item` (i) | id, name, long_name, main_dish, price, included_item_set | 상품 정보 및 구성품 이름 |
 
 - 가격 비교와 집계에는 `CAST(REPLACE(i.price, ',', '') AS UNSIGNED)`를 사용한다. 응답의 `price`는 원본 값이다. ID·가격 조건은 매개변수로 바인딩한다.
-- [lib/db.js](../lib/db.js)의 `getPool()`은 DB_HOST, DB_USER, DB_PASSWORD, DB_PORT, DB_NAME을 검사하고 mysql2/promise 풀을 프로세스별로 지연 생성한다. 최대 연결 10개, 대기 허용, 대기열 제한 없음.
+- [lib/db.js](https://github.com/toanyOfficial/dandorak_official/blob/4e6a1e8/lib/db.js)의 `getPool()`은 DB_HOST, DB_USER, DB_PASSWORD, DB_PORT, DB_NAME을 검사하고 mysql2/promise 풀을 프로세스별로 지연 생성한다. 최대 연결 10개, 대기 허용, 대기열 제한 없음.
 - 저장소에 테이블 DDL이 없다. 아래 필드는 SELECT 결과와 코드의 변환 기준이다. 원본 열의 타입, NULL 허용 여부, 큰 정수의 직렬화는 실제 MySQL에서 확인해야 한다.
 
 ## M01 공개 메뉴 조회
@@ -85,4 +107,4 @@ error에는 가능한 경우 code, errno, sqlState, sqlMessage가 담긴다. sql
 - 저장소의 HTTP 라우트와 package.json 실행 경로를 추적한 결과 삭제할 미사용 쿼리는 없었다. 외부 호출 빈도는 확인하지 않았다. M02는 이미지가 없는 상품을 포함하므로 공개 조회와 분리했다.
 - tenAPI 이관 전 공개 이미지 ID의 관리 주체와 갱신 방법을 정해야 한다. 현재 목록은 웹 서버의 로컬 파일에 의존한다. 신뢰할 수 있는 서버가 이 조건을 관리해야 공개 범위가 유지된다.
 - DB 직접 접근을 tenAPI로 한정하려면 웹 서버와 두 CLI 모두 전환해야 한다. M02는 운영용으로 접근을 제한하고 H01은 tenAPI에서 DB까지의 연결을 확인하도록 설계한다. 외부 응답에 SQL 오류 세부 정보가 노출되지 않도록 검토한다.
-- [메뉴 회귀 테스트](../scripts/menu.test.mjs)는 Node.js 24에서 `node --test scripts/*.test.mjs`로 실행한다. 메모리 SQLite로 조인, 필터, 정렬, 구성품과 표본을 검사한다. MySQL 고유의 UNSIGNED 변환, 연결 및 실제 데이터 검증은 별도로 필요하다.
+- [메뉴 회귀 테스트](https://github.com/toanyOfficial/dandorak_official/blob/4e6a1e8/scripts/menu.test.mjs)는 Node.js 24에서 `node --test scripts/*.test.mjs`로 실행한다. 메모리 SQLite로 조인, 필터, 정렬, 구성품과 표본을 검사한다. MySQL 고유의 UNSIGNED 변환, 연결 및 실제 데이터 검증은 별도로 필요하다.

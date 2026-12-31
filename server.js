@@ -3,7 +3,6 @@ import express from "express";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { MissingDatabaseEnvironmentError, checkDatabaseConnection } from "./lib/db.js";
 import { getPublicMenu } from "./lib/menu.js";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -12,25 +11,25 @@ const publicDir = path.join(__dirname, "public");
 const goodsImageDir = path.join(publicDir, "assets", "images", "goods");
 const goodsImageExtensions = new Set([".png", ".jpg", ".jpeg", ".webp"]);
 
-const buildGoodsImageIdSet = () => {
+export function readImageIds(goodsImageDir) {
   try {
-    return new Set(
+    const ids = new Set(
       fs.readdirSync(goodsImageDir, { withFileTypes: true })
         .filter((entry) => entry.isFile())
         .map((entry) => path.parse(entry.name))
         .filter(({ name, ext }) => /^\d+$/.test(name) && goodsImageExtensions.has(ext.toLowerCase()))
-        .map(({ name }) => name),
+        .map(({ name }) => Number(name))
+        .filter((id) => id > 0 && id <= 2147483647),
     );
+    return [...ids].sort((a, b) => a - b);
   } catch (error) {
     console.warn(`Goods image directory scan failed: ${error.message}`);
-    return new Set();
+    return [];
   }
-};
-
-const publicMenuImageIdSet = buildGoodsImageIdSet();
-const publicMenuImageIds = [...publicMenuImageIdSet].map(Number).sort((a, b) => a - b);
+}
 
 const app = express();
+const publicMenuImageIds = readImageIds(goodsImageDir);
 const port = process.env.PORT || 3000;
 
 app.use(express.static("public"));
@@ -40,27 +39,6 @@ app.get("/api/health", (_req, res) => {
     ok: true,
     service: "dandorak_official",
   });
-});
-
-app.get("/api/db-health", async (_req, res) => {
-  try {
-    await checkDatabaseConnection();
-    res.json({ ok: true });
-  } catch (error) {
-    if (error instanceof MissingDatabaseEnvironmentError) {
-      res.status(500).json({
-        ok: false,
-        message: "DB environment variables are missing",
-      });
-      return;
-    }
-
-    console.error("DB connection failed", error.message);
-    res.status(500).json({
-      ok: false,
-      message: "DB connection failed",
-    });
-  }
 });
 
 const parsePrice = (value, fallback) => {
@@ -78,24 +56,8 @@ const parseCategoryIds = (value) => {
   return [...new Set(ids)];
 };
 
-const shouldExposeDatabaseError = () => process.env.MENU_API_DEBUG === "true" || process.env.NODE_ENV !== "production";
-
-const buildDatabaseErrorPayload = (message, error) => ({
-  ok: false,
-  message,
-  ...(shouldExposeDatabaseError()
-    ? {
-        error: {
-          code: error.code,
-          errno: error.errno,
-          sqlState: error.sqlState,
-          sqlMessage: error.sqlMessage || error.message,
-        },
-      }
-    : {}),
-});
-
 app.get("/api/menu", async (req, res) => {
+  res.set("Cache-Control", "no-store");
   const selectedCategoryIds = parseCategoryIds(req.query.categories);
   const minPrice = parsePrice(req.query.minPrice, 9000);
   const maxPrice = parsePrice(req.query.maxPrice, 50000);
@@ -111,21 +73,9 @@ app.get("/api/menu", async (req, res) => {
 
   try {
     const menu = await getPublicMenu(publicMenuImageIds, filters);
-    res.json({ ok: true, filters, ...menu });
-  } catch (error) {
-    if (error instanceof MissingDatabaseEnvironmentError) {
-      res.status(500).json({ ok: false, message: "DB environment variables are missing" });
-      return;
-    }
-
-    console.error("Menu query failed", {
-      code: error.code,
-      errno: error.errno,
-      sqlState: error.sqlState,
-      sqlMessage: error.sqlMessage,
-      message: error.message,
-    });
-    res.status(500).json(buildDatabaseErrorPayload("Menu query failed", error));
+    res.json({ ok: true, ...menu });
+  } catch {
+    res.status(500).json({ ok: false, message: "Menu query failed" });
   }
 });
 
@@ -137,6 +87,10 @@ app.get(/^\/(?!api(?:\/|$)).*/, (_req, res) => {
   res.sendFile(path.join(publicDir, "index.html"));
 });
 
-app.listen(port, () => {
-  console.log(`dandorak_official server listening on port ${port}`);
-});
+export { app };
+
+if (import.meta.main) {
+  app.listen(port, () => {
+    console.log(`dandorak_official server listening on port ${port}`);
+  });
+}
